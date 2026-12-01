@@ -36,7 +36,11 @@ router.get('/', async (req, res, next) => {
     const out = await facturasService.listarPendientes(codTienda, req.query.estado);
     // Permisos por tipo de gasto (sin tipos asignados = todos).
     const puedeVer = await tiposGasto.filtroDe(req.user);
-    if (out.facturas) { out.facturas = out.facturas.filter((f) => puedeVer(f.TipoGasto)); out.total = out.facturas.length; }
+    if (out.facturas) {
+      const oficial = await tiposGasto.nombrador();
+      out.facturas = out.facturas.filter((f) => puedeVer(f.TipoGasto)).map((f) => ({ ...f, TipoGasto: oficial(f.TipoGasto) }));
+      out.total = out.facturas.length;
+    }
     res.json(out);
   } catch (e) { next(e); }
 });
@@ -88,6 +92,10 @@ router.get('/cobertura', requireRol('TESORERIA'), async (req, res, next) => {
     if (!codTienda) return res.status(400).json({ error: 'codTienda requerido' });
     if (await bloqueadoPorAlcance(req.user, codTienda)) return res.status(403).json({ error: FUERA_ALCANCE });
     const out = await facturasService.cobertura(codTienda, fecha, await tiposGasto.filtroDe(req.user));
+    if (Array.isArray(out.gastos)) {
+      const oficial = await tiposGasto.nombrador();
+      for (const g of out.gastos) g.TipoGasto = oficial(g.TipoGasto);
+    }
     res.json(out);
   } catch (e) { next(e); }
 });
@@ -112,6 +120,7 @@ router.get('/detalle', async (req, res, next) => {
     const out = await facturasService.detalle({ codTienda: Number(codTienda), numserie, numfactura: Number(numfactura), n });
     if (out.error) return res.status(out.status).json({ error: out.error });
     if (!(await tiposGasto.filtroDe(req.user))(out.TipoGasto)) return res.status(403).json({ error: SIN_PERMISO_TIPO });
+    out.TipoGasto = (await tiposGasto.nombrador())(out.TipoGasto);
     res.json(out);
   } catch (e) { next(e); }
 });
@@ -230,7 +239,8 @@ router.get('/bandeja', async (req, res, next) => {
     const alcance = await alcanceDe(req.user);
     const out = await facturasService.bandeja(estado, alcance);
     const puedeVer = await tiposGasto.filtroDe(req.user);
-    res.json(out.filter((x) => puedeVer(x.tipoGasto)));
+    const oficial = await tiposGasto.nombrador();
+    res.json(out.filter((x) => puedeVer(x.tipoGasto)).map((x) => ({ ...x, tipoGasto: oficial(x.tipoGasto) })));
   } catch (e) { next(e); }
 });
 

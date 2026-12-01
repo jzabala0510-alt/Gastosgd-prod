@@ -140,12 +140,12 @@
           <button class="btn btn--sm" :disabled="!filasVisibles.length" @click="exportar" style="margin-left:auto">⬇ Exportar a Excel</button>
         </div>
         <div class="table-wrap" v-if="filasVisibles.length"><table class="grid">
-          <thead><tr><th>Zona</th><th>Tienda</th><th>Marca</th><th>Factura</th><th>Fecha</th><th>Proveedor</th><th>Tipo de gasto</th><th class="r">Total (Bs)</th><th class="r">Pendiente (Bs)</th><th>Estado</th><th>Se paga por</th><th v-if="repTipo === 'pagador'">Comprobante</th></tr></thead>
+          <thead><tr><th>Zona</th><th>Tienda</th><th>Marca</th><th>Factura</th><th>Fecha</th><th>Proveedor</th><th v-if="conRif">RIF</th><th>Tipo de gasto</th><th class="r">Total (Bs)</th><th class="r">Pendiente (Bs)</th><th>Estado</th><th>Se paga por</th><th v-if="repTipo === 'pagador'">Comprobante</th></tr></thead>
           <tbody>
             <tr v-for="(f, i) in filasVisibles" :key="i">
               <td>{{ f.zona || '—' }}</td><td>{{ f.tienda || '—' }}</td><td>{{ f.marca || '—' }}</td>
               <td><code>{{ f.numserie }}-{{ f.numfactura }}</code></td>
-              <td>{{ fecha(f.fecha) }}</td><td>{{ f.proveedor || '—' }}</td><td>{{ f.tipoGasto || '—' }}</td>
+              <td>{{ fecha(f.fecha) }}</td><td>{{ f.proveedor || '—' }}</td><td v-if="conRif" style="white-space:nowrap">{{ f.rifProveedor || '—' }}</td><td>{{ f.tipoGasto || '—' }}</td>
               <td class="r">{{ money(f.totalVes) }}</td><td class="r">{{ money(f.pendienteVes) }}</td>
               <td><span class="badge" :class="estClass(f.estado)">{{ estLabel(f.estado) }}</span></td>
               <td>{{ f.pagadoPor ? f.pagadoPor.nombre : '—' }}</td>
@@ -210,6 +210,8 @@ const error = ref('');
 
 const esSaldos = computed(() => !!TIPOS[tipo.value].saldos);
 const esSolicitud = computed(() => !!TIPOS[tipo.value].solicitud);
+// RIF del proveedor (PROVEEDORES.CIF en ICG): en el reporte por fecha de solicitud.
+const conRif = computed(() => repTipo.value === 'pendientes_solicitud');
 // Los filtros de arriba se aplican al presionar Generar; si se cambian después, se avisa
 // en vez de dejar en pantalla un reporte que ya no corresponde a lo que se ve elegido.
 const filtrosArriba = computed(() => JSON.stringify([tipo.value, zona.value, codTienda.value, desde.value, hasta.value, solDesde.value, solHasta.value, fechaSaldos.value]));
@@ -335,7 +337,7 @@ async function exportar() {
     const conComprobante = repTipo.value === 'pagador';
     const filas = filasVisibles.value.map((f) => ({
       zona: f.zona, tienda: f.tienda, marca: f.marca, factura: `${f.numserie}-${f.numfactura}`, fecha: fecha(f.fecha),
-      proveedor: f.proveedor, tipoGasto: f.tipoGasto, total: Number(f.totalVes) || 0, pendiente: Number(f.pendienteVes) || 0,
+      proveedor: f.proveedor, rif: f.rifProveedor || '', tipoGasto: f.tipoGasto, total: Number(f.totalVes) || 0, pendiente: Number(f.pendienteVes) || 0,
       estado: estLabel(f.estado), pagador: f.pagadoPor ? f.pagadoPor.nombre : '', comprobante: f.conComprobante ? 'Cargado' : 'Falta',
     }));
     const rango = esSolicitud.value || repTipo.value === 'pendientes_solicitud'
@@ -349,7 +351,9 @@ async function exportar() {
       columnas: [
         { titulo: 'Zona', clave: 'zona', ancho: 14 }, { titulo: 'Tienda', clave: 'tienda', ancho: 30, ajustar: true }, { titulo: 'Marca', clave: 'marca', ancho: 14 },
         { titulo: 'Factura', clave: 'factura', ancho: 14 }, { titulo: 'Fecha', clave: 'fecha', ancho: 12 },
-        { titulo: 'Proveedor', clave: 'proveedor', ancho: 32, ajustar: true }, { titulo: 'Tipo de gasto', clave: 'tipoGasto', ancho: 20, ajustar: true },
+        { titulo: 'Proveedor', clave: 'proveedor', ancho: 32, ajustar: true },
+        ...(conRif.value ? [{ titulo: 'RIF', clave: 'rif', ancho: 14 }] : []),
+        { titulo: 'Tipo de gasto', clave: 'tipoGasto', ancho: 20, ajustar: true },
         { titulo: 'Total (Bs)', clave: 'total', ancho: 16, tipo: 'monto' }, { titulo: 'Pendiente (Bs)', clave: 'pendiente', ancho: 16, tipo: 'monto' },
         { titulo: 'Estado', clave: 'estado', ancho: 20 }, { titulo: 'Se paga por', clave: 'pagador', ancho: 28, ajustar: true },
         ...(conComprobante ? [{ titulo: 'Comprobante', clave: 'comprobante', ancho: 14 }] : []),

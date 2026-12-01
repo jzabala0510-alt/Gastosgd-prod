@@ -98,4 +98,7 @@ app.listen(PORT, () => {
   console.log(`[server] API escuchando en http://localhost:${PORT}`);
   banescoService.iniciarProgramacion();
   seguimientoIcg.iniciar();
+  // Catálogo de tipos de gasto precargado: así las bandejas ya muestran el nombre oficial.
+  require('./services/tiposGasto.service').cargarCatalogo()
+    .catch((e) => console.error('[tiposGasto] No se pudo precargar el catálogo:', e.message));
 });

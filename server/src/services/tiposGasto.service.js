@@ -9,14 +9,63 @@ const { rolesDe } = require('../middleware/auth.middleware');
 // Se leen de la BD en cada petición (cacheado 1 minuto por usuario): un cambio en Admin
 // aplica sin volver a iniciar sesión.
 
-const SIN = 'SIN ESPECIFICAR';
-// Clave para comparar: mayúsculas y sin espacios de más ("Inversion" = "INVERSION ").
-const normal = (t) => (String(t == null ? '' : t).trim().replace(/\s+/g, ' ').toUpperCase() || SIN);
+const SIN = 'SINESPECIFICAR'; // = normal('SIN ESPECIFICAR'), lo que ponen las consultas cuando viene vacío
+// Clave para comparar dos escrituras del mismo tipo. ICG guarda en cada factura el texto tal
+// cual se eligió en su momento; aunque luego corrijan la lista del campo libre, las facturas
+// viejas conservan la escritura vieja. Por eso se ignoran: mayúsculas, acentos, puntos y
+// signos, espacios y plurales ("Gastos Comunes." = "GASTOS COMUNES" = "Gasto común",
+// "I.T" = "IT", "Inversion" = "Inversiones", "Viáticos" = "Viaticos").
+function singular(p) {
+  if (p.length <= 3) return p;
+  if (/[LNRDZJ]ES$/.test(p)) return p.slice(0, -2);
+  if (p.endsWith('S') && !p.endsWith('SS')) return p.slice(0, -1);
+  return p;
+}
+const normal = (t) => {
+  const s = String(t == null ? '' : t).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
+  const clave = s.split(/[^A-Z0-9.]+/).map((p) => singular(p.replace(/\./g, ''))).join('');
+  return clave || SIN;
+};
+// Las claves viejas guardadas en GD_UsuarioTipoGasto ("GASTOS COMUNES") se vuelven a pasar
+// por normal() al leerlas, así que siguen funcionando sin migrar nada.
 
 // ── Catálogo: los tipos de gasto que existen en ICG (todas las marcas, últimos 2 años) ──
-let cacheCatalogo = null;
+// Se arma al arrancar el servidor y se refresca cada hora en segundo plano: quien lo pide
+// recibe la lista que ya hay (aunque tenga más de 1 hora) y nunca espera la revisión de
+// todas las BD, salvo la primera vez si todavía no terminó de cargarse.
+const VIGENCIA = 60 * 60 * 1000;
+let cacheCatalogo = null; // { lista, mapa: clave → nombre oficial, ts }
+let cargando = null;
+function cargarCatalogo() {
+  if (!cargando) cargando = construirCatalogo().finally(() => { cargando = null; });
+  return cargando;
+}
 async function catalogo() {
-  if (cacheCatalogo && Date.now() - cacheCatalogo.ts < 60 * 60 * 1000) return cacheCatalogo.lista;
+  if (!cacheCatalogo) return cargarCatalogo();
+  if (Date.now() - cacheCatalogo.ts >= VIGENCIA) cargarCatalogo().catch((e) => console.error('[tiposGasto] catálogo:', e.message));
+  return cacheCatalogo.lista;
+}
+
+// Nombre oficial de un tipo de gasto: el que sale en el catálogo para su clave. Así todas las
+// pantallas (bandejas, Archivo, Reportes, detalle, Excel) muestran y filtran una sola
+// escritura por tipo, aunque en ICG las facturas viejas tengan otra. Lo que no está en el
+// catálogo (p. ej. facturas de hace más de 2 años) y "sin especificar" se dejan como vienen.
+async function nombrador() {
+  if (!cacheCatalogo) {
+    // Recién arrancado: se espera la carga, pero como mucho 15 s; si no, se muestra tal cual.
+    await Promise.race([cargarCatalogo().catch(() => {}), new Promise((r) => setTimeout(r, 15000))]);
+  } else {
+    catalogo().catch(() => {}); // refresca en segundo plano si ya venció
+  }
+  const mapa = cacheCatalogo ? cacheCatalogo.mapa : null;
+  return (t) => {
+    if (t == null || !mapa) return t;
+    const k = normal(t);
+    return k === SIN ? t : (mapa.get(k) || t);
+  };
+}
+
+async function construirCatalogo() {
   // Una tienda por marca para llegar a cada BD (principal + fuentes GENERAL extra).
   const gen = await getGeneralPool();
   const r = await gen.request().query(`
@@ -39,7 +88,7 @@ async function catalogo() {
       const cols = await columnasLibres(info.pool, bk);
       if (!cols.has('TIPOGASTOS')) continue;
       const q = await info.pool.request().query(`
-        SELECT LTRIM(RTRIM(${expr(cols, 'TIPOGASTOS')})) AS Tipo, COUNT(*) AS n
+        SELECT LTRIM(RTRIM(${expr(cols, 'TIPOGASTOS')})) AS Tipo, COUNT(*) AS n, MAX(f.FECHA) AS ult
         FROM FACTURASCOMPRA f
           JOIN FACTURASCOMPRACAMPOSLIBRES cl ON cl.NUMSERIE = f.NUMSERIE AND cl.NUMFACTURA = f.NUMFACTURA AND cl.N = f.N
         WHERE f.TIPODOC IN (12, 20) AND f.FECHA >= DATEADD(year, -2, GETDATE())
@@ -50,17 +99,20 @@ async function catalogo() {
         if (!conteo.has(k)) conteo.set(k, { nombres: new Map(), n: 0 });
         const c = conteo.get(k);
         c.n += x.n;
-        c.nombres.set(x.Tipo, (c.nombres.get(x.Tipo) || 0) + x.n);
+        const ult = x.ult ? new Date(x.ult).getTime() : 0;
+        const prev = c.nombres.get(x.Tipo);
+        c.nombres.set(x.Tipo, { n: (prev ? prev.n : 0) + x.n, ult: Math.max(prev ? prev.ult : 0, ult) });
       }
     } catch { /* marca sin acceso: se omite */ }
   }
-  // Nombre a mostrar: la forma más usada de cada tipo.
+  // Nombre a mostrar: la escritura usada más recientemente (la de la lista ya corregida en
+  // ICG), no la más usada (que suele ser la vieja, con más facturas acumuladas).
   const lista = [...conteo.entries()].map(([clave, c]) => ({
-    clave, nombre: [...c.nombres.entries()].sort((a, b) => b[1] - a[1])[0][0], facturas: c.n,
+    clave, nombre: [...c.nombres.entries()].sort((a, b) => b[1].ult - a[1].ult || b[1].n - a[1].n)[0][0], facturas: c.n,
   }));
   lista.push({ clave: SIN, nombre: 'Sin especificar', facturas: null });
   lista.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
-  cacheCatalogo = { lista, ts: Date.now() };
+  cacheCatalogo = { lista, mapa: new Map(lista.map((t) => [t.clave, t.nombre])), ts: Date.now() };
   return lista;
 }
 
@@ -116,4 +168,4 @@ async function asignar(codUsuarioIcg, tipos) {
   return { ok: true, tiposGasto: lista };
 }
 
-module.exports = { catalogo, permitidosDe, filtroDe, tiposDeUsuarios, asignar, normal };
+module.exports = { catalogo, cargarCatalogo, nombrador, permitidosDe, filtroDe, tiposDeUsuarios, asignar, normal };

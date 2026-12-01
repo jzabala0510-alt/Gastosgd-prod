@@ -131,7 +131,7 @@ async function listado({ desde, hasta, zona, codTienda, estado, soloERP, soloPen
       tienda: info && info.tienda ? info.tienda.Tienda : null,
       marca: info && info.tienda ? info.tienda.Marca : null,
       numserie: d.NUMSERIE, numfactura: d.NUMFACTURA, n: d.N,
-      fecha: d.FechaSolicitud, fechaFactura: d.FECHA, proveedor: d.Proveedor, tipoGasto: d.TipoGasto,
+      fecha: d.FechaSolicitud, fechaFactura: d.FECHA, proveedor: d.Proveedor, rifProveedor: d.RifProveedor || null, tipoGasto: d.TipoGasto,
       totalVes: Number(d.TotalVes) || 0, pendienteVes: Number(d.PendienteVes) || 0, estado: est,
       esPresupuesto: !!esPresupuesto,
       // Etiqueta "Saldado en ICG" (lo que vio seguimientoIcg.service.js). Solo para los que
@@ -155,7 +155,7 @@ async function listado({ desde, hasta, zona, codTienda, estado, soloERP, soloPen
       ${CTE_PENDIENTE}
       SELECT ec.CODIGO AS codTienda, f.NUMSERIE, f.NUMFACTURA, f.N, f.FECHA,
         ${expr(cols, 'FECHASOLICITUD', 'DATE')} AS FechaSolicitud,
-        LTRIM(RTRIM(p.NOMPROVEEDOR)) AS Proveedor,
+        LTRIM(RTRIM(p.NOMPROVEEDOR)) AS Proveedor, LTRIM(RTRIM(p.CIF)) AS RifProveedor,
         RIP.F_GET_COTIZACION_RIP(f.TOTALNETO, f.FECHASUFACTURA, f.FACTORMONEDA, f.CODMONEDA, 4) AS TotalVes,
         T.PENDIENTE AS PendienteVes,
         ISNULL(LTRIM(RTRIM(${expr(cols, 'TIPOGASTOS')})), 'SIN ESPECIFICAR') AS TipoGasto
@@ -221,7 +221,7 @@ async function listado({ desde, hasta, zona, codTienda, estado, soloERP, soloPen
       ;WITH K(NUMSERIE, NUMFACTURA, N) AS (SELECT * FROM (VALUES ${valores}) v(a, b, c))
       SELECT f.NUMSERIE, f.NUMFACTURA, f.N, f.FECHA,
         ${expr(cols, 'FECHASOLICITUD', 'DATE')} AS FechaSolicitud,
-        LTRIM(RTRIM(p.NOMPROVEEDOR)) AS Proveedor,
+        LTRIM(RTRIM(p.NOMPROVEEDOR)) AS Proveedor, LTRIM(RTRIM(p.CIF)) AS RifProveedor,
         RIP.F_GET_COTIZACION_RIP(f.TOTALNETO, f.FECHASUFACTURA, f.FACTORMONEDA, f.CODMONEDA, 4) AS TotalVes,
         (SELECT SUM(RIP.F_GET_COTIZACION_RIP(ts.IMPORTE, ts.FECHADOCUMENTO, ts.FACTORMONEDA, ts.CODMONEDA, 4))
            FROM TESORERIA ts WHERE ts.SERIE=f.NUMSERIE AND ts.NUMERO=f.NUMFACTURA AND ts.N=f.N

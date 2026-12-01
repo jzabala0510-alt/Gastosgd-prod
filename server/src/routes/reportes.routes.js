@@ -29,7 +29,8 @@ router.get('/', async (req, res, next) => {
     const out = await reportesService.listado(filtros);
     // Permisos por tipo de gasto (sin tipos asignados = todos): filas y totales.
     const puedeVer = await tiposGasto.filtroDe(req.user);
-    out.rows = out.rows.filter((r) => puedeVer(r.tipoGasto));
+    const oficial = await tiposGasto.nombrador();
+    out.rows = out.rows.filter((r) => puedeVer(r.tipoGasto)).map((r) => ({ ...r, tipoGasto: oficial(r.tipoGasto) }));
     const porEstado = {};
     let totalVes = 0;
     for (const r of out.rows) { porEstado[r.estado] = (porEstado[r.estado] || 0) + 1; totalVes += r.totalVes; }
