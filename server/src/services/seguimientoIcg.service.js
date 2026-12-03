@@ -317,6 +317,30 @@ async function revisarTransferencias() {
   } finally { transferencias.revisando = false; }
 }
 
+// Huella del gasto de ICG (ver huellaIcg.service.js): números de ICG reutilizados para otro
+// gasto. Una vez por hora, junto con las transferencias.
+let avisoHuellaBd = false;
+let ultimoErrorHuella = null;
+async function revisarHuellas() {
+  try {
+    const r = await require('./huellaIcg.service').revisar();
+    if (r.pendienteBd) {
+      if (!avisoHuellaBd) console.error('[huella ICG] Falta correr actualizacion_2026-12_huella_icg_produccion.sql en GASTOSGD; no se revisa.');
+      avisoHuellaBd = true;
+      return;
+    }
+    if (r.huellasNuevas || r.cruzados.length) {
+      console.log(`[huella ICG] ${r.huellasNuevas} huella(s) nueva(s); ${r.cruzados.length} número(s) reutilizado(s) en ICG, ${r.separados} flujo(s) separado(s) (${r.modo}).`);
+    }
+    const msj = r.errores.map((e) => `${e.bd}: ${e.mensaje}`).join(' | ');
+    if (msj && msj !== ultimoErrorHuella) console.error('[huella ICG]', msj);
+    ultimoErrorHuella = msj || null;
+  } catch (e) {
+    if (e.message !== ultimoErrorHuella) console.error('[huella ICG]', e.message);
+    ultimoErrorHuella = e.message;
+  }
+}
+
 async function estadoPanel() {
   const traspasos = require('./traspasosMayores.service');
   const r = transferencias.resultado;
@@ -361,7 +385,10 @@ function iniciar() {
       if (e.message !== ultimoError) console.error('[seguimiento ICG]', e.message);
       ultimoError = e.message;
     } finally { enCurso = false; }
-    if (vuelta++ % VUELTAS_TRANSFERENCIAS === 0) await revisarTransferencias();
+    if (vuelta++ % VUELTAS_TRANSFERENCIAS === 0) {
+      await revisarHuellas();
+      await revisarTransferencias();
+    }
   };
   setTimeout(correr, 60 * 1000);
   setInterval(correr, INTERVALO_MS);

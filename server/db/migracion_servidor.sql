@@ -564,6 +564,38 @@ END
 GO
 
 -- ============================================================
+-- 6m. Huella del gasto de ICG (fecha, proveedor, factura del proveedor). Si ICG vuelve a
+--     usar el número para otro gasto, el seguimiento de ICG separa el flujo viejo
+--     (NumFactura = -IdFlujo) y lo anota en GD_FacturaFlujo_Desvinculado.
+-- ============================================================
+IF COL_LENGTH('dbo.GD_FacturaFlujo', 'IcgFecha') IS NULL
+BEGIN
+    ALTER TABLE dbo.GD_FacturaFlujo ADD
+        IcgFecha        DATE          NULL,
+        IcgCodProveedor INT           NULL,
+        IcgSuFactura    NVARCHAR(100) NULL;
+    PRINT '✅ Columnas de huella de ICG agregadas a GD_FacturaFlujo.';
+END
+GO
+
+IF OBJECT_ID('dbo.GD_FacturaFlujo_Desvinculado', 'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.GD_FacturaFlujo_Desvinculado (
+        IdFlujo            INT           NOT NULL PRIMARY KEY,
+        CodTienda          INT           NOT NULL,
+        NumSerie           NVARCHAR(10)  NOT NULL,
+        NumFacturaOriginal INT           NOT NULL,
+        N                  NCHAR(1)      NOT NULL,
+        Estado             NVARCHAR(20)  NOT NULL,
+        FlujoCreado        DATETIME      NOT NULL,
+        Motivo             NVARCHAR(300) NOT NULL,
+        FechaDesvinculado  DATETIME      NOT NULL DEFAULT (GETDATE())
+    );
+    PRINT '✅ Tabla GD_FacturaFlujo_Desvinculado creada.';
+END
+GO
+
+-- ============================================================
 -- 7. ADMIN inicial — resuelve el CODUSUARIO real desde GENERAL.USUARIOS.
 --    Ajusta 'REDESIP' al login real del administrador en el servidor.
 -- ============================================================
