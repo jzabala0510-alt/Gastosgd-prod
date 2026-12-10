@@ -60,7 +60,13 @@ async function detalle(roles) {
   const faltantes = [...new Set(r.recordset.filter((x) => x.zona == null).map((x) => x.CodTienda))];
   if (faltantes.length) {
     const info = new Map();
-    for (const cod of faltantes) info.set(cod, await tiendaInfo(cod));
+    // Si una fuente extra no responde (p. ej. el servidor de LC Waikiki apagado), sus
+    // tiendas salen sin nombre en vez de tumbar todas las notificaciones.
+    for (const cod of faltantes) {
+      let t = null;
+      try { t = await tiendaInfo(cod); } catch (e) { /* fuente sin conexión */ }
+      info.set(cod, t || { Zona: '(sin conexión)', Tienda: `Tienda ${cod}`, Marca: null });
+    }
     for (const row of r.recordset) {
       if (row.zona != null) continue;
       const t = info.get(row.CodTienda);

@@ -65,10 +65,18 @@ async function brandDbEnPool(gen, marca) {
 // código ICG puro (p. ej. FACTURASCOMPRA.ENLACE_EMPRESA).
 async function resolverTienda(codTienda) {
   const { fuente, nativo } = ubicar(codTienda);
-  const tienda = await tiendaInfoEnFuente(fuente, nativo);
-  if (!tienda) return { error: 'tienda', mensaje: 'Tienda no encontrada' };
-  const genFuente = fuente.isMain ? await getGeneralPool() : await fuente.pool();
-  const bd = await brandDbEnPool(genFuente, tienda.Marca);
+  let tienda;
+  let bd;
+  try {
+    tienda = await tiendaInfoEnFuente(fuente, nativo);
+    if (!tienda) return { error: 'tienda', mensaje: 'Tienda no encontrada' };
+    const genFuente = fuente.isMain ? await getGeneralPool() : await fuente.pool();
+    bd = await brandDbEnPool(genFuente, tienda.Marca);
+  } catch (e) {
+    // GENERAL (principal o extra) sin conexión: se informa como error de la tienda, igual
+    // que una BD de marca caída, en vez de lanzar y tumbar listados de varias tiendas.
+    return { tienda: tienda || null, error: 'conn', mensaje: `La GENERAL de esta tienda no está accesible (${e.message})`, offset: fuente.offset, codNativo: nativo };
+  }
   if (!bd || !bd.database) return { tienda, error: 'db', mensaje: `No se resolvió la BD para la marca ${tienda.Marca}` };
   try {
     const pool = await getBrandPool(bd.database, bd.host);
