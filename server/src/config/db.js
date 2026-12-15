@@ -63,14 +63,21 @@ function fuentesGeneralExtra() {
 
 function buildConfig(database, host, maxPool) {
   const extra = _credencialesExtra(host);
+  // Cifrado: un host extra puede traer "encrypt": true/false. Los SQL de Azure
+  // (*.database.windows.net) exigen conexión cifrada, así que van cifrados por defecto.
+  const esAzure = /\.database\.windows\.net$/i.test(String(host || ''));
+  const encryptGlobal = String(process.env.DB_ENCRYPT || 'false') === 'true';
+  const encrypt = extra && extra.encrypt != null ? !!extra.encrypt : (esAzure || encryptGlobal);
   const cfg = {
     server: host || process.env.DB_SERVER || 'localhost',
     user: extra ? extra.user : process.env.DB_USER,
     password: extra ? extra.password : process.env.DB_PASSWORD,
     database,
     options: {
-      trustServerCertificate: String(process.env.DB_TRUST_CERT || 'true') === 'true',
-      encrypt: String(process.env.DB_ENCRYPT || 'false') === 'true',
+      trustServerCertificate: extra && extra.trustServerCertificate != null
+        ? !!extra.trustServerCertificate
+        : String(process.env.DB_TRUST_CERT || 'true') === 'true',
+      encrypt,
       ...(extra && extra.instance ? { instanceName: extra.instance } : {}),
     },
     pool: { max: maxPool || 10, min: 0, idleTimeoutMillis: 30000 },

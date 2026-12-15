@@ -78,6 +78,11 @@ async function resolverTienda(codTienda) {
     return { tienda: tienda || null, error: 'conn', mensaje: `La GENERAL de esta tienda no está accesible (${e.message})`, offset: fuente.offset, codNativo: nativo };
   }
   if (!bd || !bd.database) return { tienda, error: 'db', mensaje: `No se resolvió la BD para la marca ${tienda.Marca}` };
+  // Instalación ICG extra: su BD de marca vive en el mismo servidor que su GENERAL. El
+  // PATHBD puede seguir apuntando al servidor viejo (p. ej. LC Waikiki movido a Azure con
+  // EMPRESAS.PATHBD = "172.30.1.5\LCW,62527:LCWAIKIKIVE"), así que se usa el host de
+  // servers-extra.json, que es donde están las credenciales.
+  if (!fuente.isMain) bd.host = fuente.host;
   try {
     const pool = await getBrandPool(bd.database, bd.host);
     return { tienda, dbName: bd.database, host: bd.host, pool, offset: fuente.offset, codNativo: nativo };
