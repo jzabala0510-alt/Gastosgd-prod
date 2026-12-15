@@ -56,6 +56,8 @@ function fuentesGeneralExtra() {
       database: g.database,
       marca: g.marca || null,
       offset: Number(g.offset),
+      // BD de marca de respaldo: la primera de "databases" (si EMPRESAS.PATHBD no la trae).
+      bdMarca: String(raw[host].databases || '').split(',').map((s) => s.trim()).filter(Boolean)[0] || null,
     });
   }
   return out;

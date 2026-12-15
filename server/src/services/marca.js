@@ -10,7 +10,7 @@ function fuentes() {
   if (_fuentes) return _fuentes;
   const principal = { isMain: true, host: null, marca: null, offset: 0, pool: getGeneralPool };
   const extras = fuentesGeneralExtra().map((f) => ({
-    isMain: false, host: f.host, marca: f.marca, offset: f.offset,
+    isMain: false, host: f.host, marca: f.marca, offset: f.offset, bdMarca: f.bdMarca,
     pool: () => getExtraGeneralPool(f.host),
   }));
   _fuentes = [principal, ...extras];
@@ -77,6 +77,9 @@ async function resolverTienda(codTienda) {
     // que una BD de marca caída, en vez de lanzar y tumbar listados de varias tiendas.
     return { tienda: tienda || null, error: 'conn', mensaje: `La GENERAL de esta tienda no está accesible (${e.message})`, offset: fuente.offset, codNativo: nativo };
   }
+  // Instalación extra cuya GENERAL no trae el PATHBD de la marca (visto en LC Waikiki en
+  // Azure): se usa la BD declarada en "databases" de servers-extra.json.
+  if ((!bd || !bd.database) && !fuente.isMain && fuente.bdMarca) bd = { host: fuente.host, database: fuente.bdMarca };
   if (!bd || !bd.database) return { tienda, error: 'db', mensaje: `No se resolvió la BD para la marca ${tienda.Marca}` };
   // Instalación ICG extra: su BD de marca vive en el mismo servidor que su GENERAL. El
   // PATHBD puede seguir apuntando al servidor viejo (p. ej. LC Waikiki movido a Azure con
